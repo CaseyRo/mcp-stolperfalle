@@ -23,6 +23,8 @@ from fastmcp.server.auth import (
 )
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 
+from stolperfalle.guest import GUEST_SCOPE
+
 logger = logging.getLogger(__name__)
 
 
@@ -32,11 +34,17 @@ class BearerTokenVerifier(TokenVerifier):
     Uses constant-time comparison to prevent timing attacks.
     """
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, guest_key: str = "") -> None:
         super().__init__()
         self._api_key = api_key
+        self._guest_key = guest_key
 
     async def verify_token(self, token: str) -> AccessToken | None:
+        if self._guest_key and hmac.compare_digest(token, self._guest_key):
+            return AccessToken(
+                token=token, client_id="mcp-stolperfalle-guest", scopes=[GUEST_SCOPE]
+            )
+
         if not hmac.compare_digest(token, self._api_key):
             logger.warning("Rejected request with invalid API key")
             return None
@@ -48,13 +56,13 @@ class BearerTokenVerifier(TokenVerifier):
         )
 
 
-def create_bearer_only_auth(api_key: str, base_url: str) -> MultiAuth:
+def create_bearer_only_auth(api_key: str, base_url: str, guest_key: str = "") -> MultiAuth:
     """Bearer-token-only auth — used when behind the CF MCP Portal or any
     upstream that handles identity. No OIDC, no browser OAuth.
     """
     return MultiAuth(
         server=None,
-        verifiers=BearerTokenVerifier(api_key),
+        verifiers=BearerTokenVerifier(api_key, guest_key),
         base_url=base_url,
     )
 
@@ -65,6 +73,7 @@ def create_auth(
     cf_access_config_url: str,
     cf_access_client_id: str,
     cf_access_client_secret: str,
+    guest_key: str = "",
 ) -> MultiAuth:
     """Create the dual authentication provider.
 
@@ -88,7 +97,7 @@ def create_auth(
 
     verifiers: list[TokenVerifier] = []
     if api_key:
-        verifiers.append(BearerTokenVerifier(api_key))
+        verifiers.append(BearerTokenVerifier(api_key, guest_key))
 
     return MultiAuth(server=oidc_auth, verifiers=verifiers)
 

@@ -22,6 +22,7 @@ from fastmcp.exceptions import ToolError
 from stolperfalle import migrations
 from stolperfalle.confidence import calculate_confidence
 from stolperfalle.config import settings
+from stolperfalle.guest import blocked_term, check_shareable, current_guest
 from stolperfalle.models import (
     Context,
     Evidence,
@@ -171,6 +172,18 @@ class KnowledgeStore:
             self._embeddings = get_embedder()
         return self._embeddings
 
+    @property
+    def _identity(self) -> str:
+        """Who this request writes as: the guest's org, or this install."""
+        return current_guest() or self.install_did
+
+    @staticmethod
+    def _hidden(ku: KnowledgeUnit) -> bool:
+        """True when a guest must not see this KU. Never true for the install's own key."""
+        guest = current_guest()
+        return (guest is not None and ku.owner_org != guest
+                and blocked_term(_shared_text(ku)) is not None)
+
     # --- row → model ---
 
     def _row_to_ku(self, row: sqlite3.Row) -> KnowledgeUnit:
@@ -289,6 +302,12 @@ class KnowledgeStore:
         except Exception as e:
             raise ToolError(f"Invalid propose input: {e}") from e
 
+        guest = current_guest()
+        if guest:
+            check_shareable(_shared_text(ku_input))
+            # Tagged after the check, so query(domain=[guest]) finds a guest's KUs.
+            ku_input.domains = list(dict.fromkeys([*ku_input.domains, guest]))
+
         # Duplicate detection via embedding similarity
         duplicate_response = await self._check_duplicate(ku_input)
         if duplicate_response is not None:
@@ -327,7 +346,7 @@ class KnowledgeStore:
                 ku_input.context_environment,
                 ku_input.context_pattern,
                 self.install_did,
-                self.install_did,
+                self._identity,
             ],
         )
 
@@ -381,6 +400,8 @@ class KnowledgeStore:
                 ).fetchone()
                 if dup_row:
                     ku = self._row_to_ku(dup_row)
+                    if self._hidden(ku):
+                        return None
                     return KUResponse(
                         ku=ku, duplicate_of=dup_id, message="Duplicate detected"
                     ).model_dump(mode="json")
@@ -485,6 +506,8 @@ class KnowledgeStore:
         except Exception:
             logger.warning("Vector search failed, using FTS only", exc_info=True)
 
+        results = {k: v for k, v in results.items() if not self._hidden(v["ku"])}
+
         # Domain filter (client-side intersection on JSON array)
         if domain:
             domain_set = set(domain)
@@ -514,8 +537,9 @@ class KnowledgeStore:
         if ranked:
             db.commit()
 
-        # Record miss for emergent detection if zero results
-        if not ranked:
+        # Record miss for emergent detection if zero results. Not for a guest: the query text
+        # would end up verbatim in a KU that everyone can read.
+        if not ranked and current_guest() is None:
             try:
                 embedding_blob = (
                     _serialize_f32(query_embedding) if query_embedding else None
@@ -579,6 +603,10 @@ class KnowledgeStore:
             )
 
         ku = self._row_to_ku(row)
+        if self._hidden(ku):
+            raise ToolError(
+                f"KU not found: {ku_id}. Call query() first to obtain a valid ku_id."
+            )
         now = datetime.now(UTC)
         new_confirmations = ku.evidence.confirmations + 1
 
@@ -589,7 +617,7 @@ class KnowledgeStore:
         staleness_days = _parse_staleness_days(ku.staleness_policy)
         # Count distinct orgs among contributing (ensure current install counted)
         contributors = set(ku.evidence.contributing_orgs)
-        contributors.add(self.install_did)
+        contributors.add(self._identity)
         distinct_orgs = len(contributors) or 1
         new_confidence = calculate_confidence(
             base=0.5,
@@ -639,6 +667,10 @@ class KnowledgeStore:
             )
 
         ku = self._row_to_ku(row)
+        if self._hidden(ku):
+            raise ToolError(
+                f"KU not found: {ku_id}. Call query() first to obtain a valid ku_id."
+            )
 
         if reason == "superseded":
             if not superseded_by:
@@ -805,6 +837,12 @@ def _severity_rank(sev: KUSeverity) -> int:
         KUSeverity.medium: 1,
         KUSeverity.low: 0,
     }[sev]
+
+
+def _shared_text(ku: KnowledgeUnit | KUCreate) -> str:
+    """Every free-text field of a KU as one string."""
+    fields = ku.model_dump(mode="json", exclude={"owner_org", "provenance", "evidence"})
+    return json.dumps(fields, ensure_ascii=False)
 
 
 def _embedding_text(summary: str, detail: str, action: str, pattern: str | None) -> str:

@@ -12,6 +12,7 @@ Run this at the end of a substantive coding or debugging session to capture reus
 1. **Summarize the session** — in plain prose, cover:
    - What problems did you hit? (Error signatures, tool failures, surprising behavior.)
    - What workarounds or fixes did you apply?
+   - Leave out customer and person names, email addresses, prices and internal company details: KUs are shared between organisations.
    - What was non-obvious — the thing a future agent wouldn't guess from the docs?
 
 2. **Call reflect**:
@@ -56,6 +57,7 @@ Run this at the end of a substantive coding or debugging session to capture reus
 ## Bad candidates (skip these)
 
 - Project-specific business logic.
+- Anything that only makes sense with a customer name, a price or a company's internals in it. If `propose` answers "Not stored", describe that part generically and retry; do not disguise the name.
 - One-time setup steps unlikely to recur.
 - Things well-documented in official docs.
 - `gap-signal`-shaped observations — those emerge automatically from query-miss patterns; you don't propose them directly.

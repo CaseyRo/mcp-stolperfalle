@@ -26,6 +26,11 @@ services:
       # redeploy silently create a fresh DB / rotate the signing key.
       - CQ_LOCAL_DB_PATH=/data/stolperstein.db
       - MCP_STOLPERFALLE_API_KEY=${MCP_STOLPERFALLE_API_KEY:-}
+      # Optional second key for another organisation (src/stolperfalle/guest.py). With the key
+      # set, the server refuses to start unless both GUEST_ variables are set too.
+      - MCP_STOLPERFALLE_GUEST_API_KEY=${MCP_STOLPERFALLE_GUEST_API_KEY:-}
+      - GUEST_ORG=${GUEST_ORG:-}
+      - GUEST_BLOCKED_TERMS=${GUEST_BLOCKED_TERMS:-}
       - MCP_STOLPERFALLE_PUBLIC_URL=${MCP_STOLPERFALLE_PUBLIC_URL}
       # Recovery path: if /data/stolperstein.key is ever lost, set this (base64
       # of the 32-byte key) in the stack env and it wins over the file. Defaults

@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     mcp_stolperfalle_api_key: SecretStr = SecretStr("")
     mcp_stolperfalle_public_url: str = ""
 
+    # Second bearer key for another organisation (guest.py); unset = no guest
+    mcp_stolperfalle_guest_api_key: SecretStr = SecretStr("")
+    guest_org: str = ""  # owner_org and domain tag of the guest's KUs
+    guest_blocked_terms: str = ""  # comma-separated names, see guest.py
+
     # Jev (TypeSafe) relevance gate on /hook/query; unset = today's ungated results
     typesafe_api_key: SecretStr = SecretStr("")
 
@@ -92,6 +97,23 @@ class Settings(BaseSettings):
         if self.mcp_stolperfalle_public_url:
             return self.mcp_stolperfalle_public_url.rstrip("/")
         return f"http://{self.host}:{self.port}"
+
+    def ensure_guest_key(self) -> str:
+        """Return the guest key, or "" without one. Refuses a half-configured guest."""
+        key = self.mcp_stolperfalle_guest_api_key.get_secret_value()
+        if not key:
+            return ""
+        if not self.guest_org.strip() or not self.guest_blocked_terms_list:
+            raise ValueError(
+                "MCP_STOLPERFALLE_GUEST_API_KEY needs GUEST_ORG and GUEST_BLOCKED_TERMS"
+            )
+        if key == self.mcp_stolperfalle_api_key.get_secret_value():
+            raise ValueError("the guest key must differ from MCP_STOLPERFALLE_API_KEY")
+        return key
+
+    @property
+    def guest_blocked_terms_list(self) -> list[str]:
+        return [t.strip().lower() for t in self.guest_blocked_terms.split(",") if t.strip()]
 
     @property
     def trusted_orgs_list(self) -> list[str]:
