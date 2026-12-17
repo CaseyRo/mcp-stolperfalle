@@ -7,7 +7,7 @@ license = "MIT"
 requires-python = ">=3.12"
 authors = [{ name = "Casey Romkes" }]
 dependencies = [
-    "fastmcp>=4.0.10,<5.0.0",
+    "fastmcp>=4.2.10,<5.0.0",
     "httpx>=0.28.0",
     "pydantic>=2.10",
     "pydantic-settings>=2.15.0",
@@ -15,7 +15,6 @@ dependencies = [
     "sentence-transformers>=5.6.1",
     "torch>=2.13.0", # direct dep so tool.uv.sources can pin the linux CPU index; 2.13.0: GHSA-rrmf-rvhw-rf47
     # Security floors (transitive deps of fastmcp/torch; pinned to address CVEs)
-    "authlib>=1.7.0", # GHSA: CSRF in token cache handling
     "python-multipart>=0.0.27", # GHSA: DoS via unbounded multipart headers
     "mcp>=1.28.1", # PYSEC-2026-3481/3482/3483 (via fastmcp-slim)
     "setuptools>=84.0.0", # PYSEC-2026-3447 (via torch)
