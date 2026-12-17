@@ -57,6 +57,9 @@ Vocabulary:
 - severity: low | medium | high | critical (ranking tiebreaker + decay floor).
 - flag reason: stale | incorrect | superseded | dangerous | duplicate.
 
+KUs are shared between organisations: never put customer or person names, email
+addresses, prices or internal details of a company into propose().
+
 Prefer query() before any non-trivial task; prefer reflect()->propose() to
 capture durable learnings at session end.
 """
@@ -79,12 +82,15 @@ def _build_auth():
     if settings.transport != "http":
         return None
     api_key = settings.ensure_api_key()
+    guest_key = settings.ensure_guest_key()
 
     # Bearer-only mode (the current CDiT fleet pattern — MCP Portal in front).
     if not settings.cf_access_client_secret.get_secret_value():
         logger = logging.getLogger(__name__)
         logger.info("CF Access OIDC disabled; bearer-token auth only")
-        return create_bearer_only_auth(api_key=api_key, base_url=settings.base_url)
+        return create_bearer_only_auth(
+            api_key=api_key, base_url=settings.base_url, guest_key=guest_key
+        )
 
     return create_auth(
         api_key=api_key,
@@ -92,6 +98,7 @@ def _build_auth():
         cf_access_config_url=settings.cf_access_config_url,
         cf_access_client_id=settings.cf_access_client_id,
         cf_access_client_secret=settings.cf_access_client_secret.get_secret_value(),
+        guest_key=guest_key,
     )
 
 
@@ -353,6 +360,11 @@ async def propose(
     encoding: str = "plain",
 ) -> KUResponse:
     """Propose a new Knowledge Unit from a discovered insight.
+
+    KUs are shared between organisations. Leave out customer and person names, email
+    addresses, prices, internal hostnames and other internal details; describe them
+    generically. From a guest organisation the server refuses known names, email
+    addresses and prices; it cannot recognise every internal detail, so check first.
 
     Args:
         summary: One-line description, max 280 chars. ("What happened.")

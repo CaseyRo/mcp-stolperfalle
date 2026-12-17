@@ -29,7 +29,7 @@ The former `additionalProperties: false` blocker is resolved: our scoping issue 
 | `status` | top-level | `draft \| active \| stale \| disputed \| archived` | stolperfalle-specific | Lifecycle state machine. Upstream models lifecycle only via `flags[]` — our richer model is internal. |
 | `staleness_policy` | top-level | string | stolperfalle-specific | Per-KU decay policy override. |
 | `related[]` | top-level | `[{type, target_id}]` | stolperfalle-specific | Relationship graph beyond `superseded_by`. |
-| `owner_org` | top-level | string (DID) | stolperfalle-specific | Multi-tenant read filter via `TRUSTED_ORGS`. Phase 1 foundation — enforceable write permissions in Phase 2. Upstream has `tier: local \| private \| public` instead, which addresses a different slice. |
+| `owner_org` | top-level | string (DID, or `GUEST_ORG` for a guest's KU) | stolperfalle-specific | Multi-tenant read filter via `TRUSTED_ORGS`. Phase 1 foundation — enforceable write permissions in Phase 2. Upstream has `tier: local \| private \| public` instead, which addresses a different slice. |
 | `provenance.proposer_did` | top-level `provenance` object | string (DID) | deferred | Rich provenance. On the wire, strict mode emits `proposer_did` as upstream's `created_by`. Upstream sets `created_by` server-side; the cross-install attribution-portability question was invited as its own thread. |
 | `provenance.emergent` | top-level `provenance` object | boolean | stolperfalle-specific | Distinguishes emergent-aggregation-produced `tool-gap-signal` KUs from grandfathered migration artifacts. |
 
