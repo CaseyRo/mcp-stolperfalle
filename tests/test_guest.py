@@ -69,10 +69,10 @@ def test_half_configured_guest_does_not_start(extra):
         Settings(mcp_stolperfalle_guest_api_key=SecretStr("g"), **extra).ensure_guest_key()
 
 
-def test_example_file_leaves_the_guest_unset():
-    # A comment after an empty value is read as the value, which passes ensure_guest_key().
+def test_no_comment_in_the_example_file_becomes_a_value():
+    # A comment after an empty value is read as the value: a public "key", or browser login on.
     example = dotenv_values(Path(__file__).parents[1] / ".env.example")
-    assert (example["GUEST_ORG"], example["GUEST_BLOCKED_TERMS"]) == ("", "")
+    assert [name for name, value in example.items() if value.startswith("#")] == []
 
 
 def test_guest_key_must_differ_from_the_main_key():
