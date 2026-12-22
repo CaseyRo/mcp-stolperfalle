@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 from fastmcp.exceptions import ToolError
 from pydantic import SecretStr
 
@@ -65,6 +67,12 @@ def test_guest_org_must_not_be_the_owner_scope(key, org):
 def test_half_configured_guest_does_not_start(extra):
     with pytest.raises(ValueError, match="GUEST_ORG"):
         Settings(mcp_stolperfalle_guest_api_key=SecretStr("g"), **extra).ensure_guest_key()
+
+
+def test_example_file_leaves_the_guest_unset():
+    # A comment after an empty value is read as the value, which passes ensure_guest_key().
+    example = dotenv_values(Path(__file__).parents[1] / ".env.example")
+    assert (example["GUEST_ORG"], example["GUEST_BLOCKED_TERMS"]) == ("", "")
 
 
 def test_guest_key_must_differ_from_the_main_key():
