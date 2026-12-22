@@ -23,7 +23,7 @@ from fastmcp.server.auth import (
 )
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 
-from stolperfalle.guest import GUEST_SCOPE
+from stolperfalle.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class BearerTokenVerifier(TokenVerifier):
     async def verify_token(self, token: str) -> AccessToken | None:
         if self._guest_key and hmac.compare_digest(token, self._guest_key):
             return AccessToken(
-                token=token, client_id="mcp-stolperfalle-guest", scopes=[GUEST_SCOPE]
+                token=token, client_id="mcp-stolperfalle-guest", scopes=[settings.guest_org]
             )
 
         if not hmac.compare_digest(token, self._api_key):
