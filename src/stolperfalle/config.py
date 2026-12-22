@@ -29,7 +29,7 @@ class Settings(BaseSettings):
 
     # Second bearer key for another organisation (guest.py); unset = no guest
     mcp_stolperfalle_guest_api_key: SecretStr = SecretStr("")
-    guest_org: str = ""  # owner_org and domain tag of the guest's KUs
+    guest_org: str = ""  # owner_org and domain tag of the guest's KUs, scope of its token
     guest_blocked_terms: str = ""  # comma-separated names, see guest.py
 
     # Jev (TypeSafe) relevance gate on /hook/query; unset = today's ungated results
@@ -100,6 +100,9 @@ class Settings(BaseSettings):
 
     def ensure_guest_key(self) -> str:
         """Return the guest key, or "" without one. Refuses a half-configured guest."""
+        # Also without a guest key: the owner's own token would then pass for the guest's.
+        if self.guest_org.strip() == "all":
+            raise ValueError('GUEST_ORG must not be "all": that is the owner key\'s scope')
         key = self.mcp_stolperfalle_guest_api_key.get_secret_value()
         if not key:
             return ""

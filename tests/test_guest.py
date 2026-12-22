@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import base64
+from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 from fastmcp.exceptions import ToolError
 from pydantic import SecretStr
 
 from stolperfalle.auth import BearerTokenVerifier, create_bearer_only_auth
 from stolperfalle.config import Settings, settings
+from stolperfalle.guest import current_guest
 
 KU = {"detail": "why", "action": "do it", "domains": ["docker"], "kind": "pitfall"}
 
@@ -35,18 +38,41 @@ def _ids(result):
     return {r["id"] for r in result["results"]}
 
 
-async def test_the_key_decides_who_the_caller_is():
+async def test_the_key_decides_who_the_caller_is(monkeypatch):
+    monkeypatch.setattr(settings, "guest_org", "acme")
     verifier = BearerTokenVerifier("main", "guest")
-    assert (await verifier.verify_token("guest")).scopes == ["guest"]
+    assert (await verifier.verify_token("guest")).scopes == ["acme"]
     assert (await verifier.verify_token("main")).scopes == ["all"]
     assert await verifier.verify_token("other") is None
     assert await BearerTokenVerifier("main").verify_token("") is None  # no guest configured
 
 
-@pytest.mark.parametrize("extra", [{}, {"guest_org": "acme"}, {"guest_blocked_terms": "x"}])
+async def test_only_the_guest_key_is_the_guest(as_guest):
+    as_guest()
+    assert current_guest() == "acme"
+    as_guest(False)
+    assert current_guest() is None
+
+
+@pytest.mark.parametrize("key", ["", "g"])
+@pytest.mark.parametrize("org", ["all", " all "])
+def test_guest_org_must_not_be_the_owner_scope(key, org):
+    with pytest.raises(ValueError, match="owner key"):
+        Settings(mcp_stolperfalle_guest_api_key=SecretStr(key), guest_org=org,
+                 guest_blocked_terms="x").ensure_guest_key()
+
+
+@pytest.mark.parametrize("extra", [{}, {"guest_org": "acme"}, {"guest_blocked_terms": "x"},
+                                   {"guest_org": " ", "guest_blocked_terms": "x"}])
 def test_half_configured_guest_does_not_start(extra):
     with pytest.raises(ValueError, match="GUEST_ORG"):
         Settings(mcp_stolperfalle_guest_api_key=SecretStr("g"), **extra).ensure_guest_key()
+
+
+def test_no_comment_in_the_example_file_becomes_a_value():
+    # A comment after an empty value is read as the value: a public "key", or browser login on.
+    example = dotenv_values(Path(__file__).parents[1] / ".env.example")
+    assert [name for name, value in example.items() if value.startswith("#")] == []
 
 
 def test_guest_key_must_differ_from_the_main_key():

@@ -15,9 +15,6 @@ from fastmcp.server.dependencies import get_access_token
 
 from stolperfalle.config import settings
 
-# The marker is the scope, not the client_id: MultiAuth rewrites client_id.
-GUEST_SCOPE = "guest"
-
 # No bare "$5": that is a shell argument far more often than a price.
 _MONEY = re.compile(r"€\s?\d|\d\s?€|\b(?:EUR|USD|GBP)\s?\d|\d\s?(?:EUR|USD|GBP)\b", re.I)
 _EMAIL = re.compile(r"(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}", re.I)
@@ -25,8 +22,9 @@ _EMAIL = re.compile(r"(?<![\w.+-])(?!git@)[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,
 
 def current_guest() -> str | None:
     """The guest's org when this request carries the guest key, else None."""
+    # The marker is the scope, not the client_id: MultiAuth rewrites client_id.
     token = get_access_token()
-    return settings.guest_org if token and GUEST_SCOPE in token.scopes else None
+    return settings.guest_org if token and settings.guest_org in token.scopes else None
 
 
 def blocked_term(text: str) -> str | None:
