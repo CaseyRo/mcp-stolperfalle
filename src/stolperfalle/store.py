@@ -481,9 +481,11 @@ class KnowledgeStore:
         try:
             query_embedding = await self._get_embedder().embed(text)
             if query_embedding:
+                # Leave archived units out here, or they use up the k nearest places.
                 vec_rows = db.execute(
                     "SELECT ku_id, distance FROM ku_embeddings "
-                    "WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+                    "WHERE embedding MATCH ? AND k = ? AND ku_id IN "
+                    "(SELECT id FROM knowledge_units WHERE status != 'archived') ORDER BY distance",
                     [_serialize_f32(query_embedding), limit * 2],
                 ).fetchall()
                 for vrow in vec_rows:

@@ -213,3 +213,32 @@ async def test_query_empty_returns_empty(store):
     db = store._get_db()
     miss_count = db.execute("SELECT COUNT(*) FROM query_misses").fetchone()[0]
     assert miss_count == 1
+
+
+@pytest.mark.asyncio
+async def test_archived_units_do_not_use_up_vector_places(store):
+    """limit=1 asks for the 2 nearest; both are archived, so the third has to come through."""
+    from stolperfalle.store import _serialize_f32
+
+    db = store._get_db()
+    ids = []
+    for i in range(3):
+        ku = (await store.propose(
+            summary=f"Unit {i}", detail="D", action="A", domains=["test"], kind="pitfall"
+        ))["ku"]
+        ids.append(ku["id"])
+        db.execute(
+            "INSERT INTO ku_embeddings(ku_id, embedding) VALUES (?, ?)",
+            [ku["id"], _serialize_f32([1.0, i / 10] + [0.0] * 382)],
+        )
+    db.executemany("UPDATE knowledge_units SET status = 'archived' WHERE id = ?",
+                   [(i,) for i in ids[:2]])
+    db.commit()
+
+    class Fixed:
+        async def embed(self, text):
+            return [1.0] + [0.0] * 383
+
+    store._embeddings = Fixed()
+    result = await store.query(text="xyzzy", limit=1)
+    assert [k["id"] for k in result["results"]] == [ids[2]]

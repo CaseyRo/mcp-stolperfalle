@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -24,9 +25,12 @@ MODEL = "jev-1.13.0"
 SHORTLIST = 5
 SEARCH_CHARS = 1000  # the search reads only the end of a long error; the gate still judges all of it
 TIMEOUT_S = 0.9  # hook client gives /hook/query 1.5 s in total; search takes ≤0.4 s (measured 2026-09-28)
-# ponytail: untuned (the eval had no labelled truth); re-run the lab eval after a week of live traffic.
+# Checked 2026-12-30 against labelled live queries (jev lab RESULTS.md): on failed tool calls 93% of the
+# units at 0.80 or higher were right, against 41% between 0.50 and 0.80, so the hook does not show hints.
 ACT = 0.80
 CONFIRM = 0.50
+# A unit needs this many looks before "never reached CONFIRM" counts against it (archive-unmatched).
+ARCHIVE_MIN_LOOKS = 20
 LOG_FILE = "relevance-gate.jsonl"  # next to the DB, on the data volume
 
 
@@ -78,6 +82,23 @@ async def gate(text: str, candidates: list[dict]) -> dict | None:
         "hints": [ku for p, ku in scored if CONFIRM <= p < ACT],
         "model": model,
     }
+
+
+def never_matched() -> set[str]:
+    """Ids that the log shows at least ARCHIVE_MIN_LOOKS times, always below CONFIRM."""
+    looks: Counter[str] = Counter()
+    matched: set[str] = set()
+    with (Path(settings.cq_local_db_path).parent / LOG_FILE).open() as f:
+        for line in f:
+            try:
+                kus = json.loads(line)["kus"]
+            except ValueError:  # a line the server is still writing
+                continue
+            for ku in kus:
+                looks[ku["id"]] += 1
+                if ku["p"] >= CONFIRM:
+                    matched.add(ku["id"])
+    return {i for i, n in looks.items() if n >= ARCHIVE_MIN_LOOKS} - matched
 
 
 def _band(p: float) -> str:
