@@ -37,13 +37,15 @@ def check_shareable(text: str) -> None:
     """Refuse a guest's KU that names a customer or person, an email address or a price."""
     found = blocked_term(text)
     what = (
-        f"the name {found!r}" if found
+        "a customer or person name" if found
         else "an email address" if _EMAIL.search(text)
         else "a price" if _MONEY.search(text)
         else None
     )
     if what:
+        # The usage log keeps an error's first line, so the name itself goes on the second.
         raise ToolError(
             f"Not stored: the KU contains {what}. KUs are shared between organisations. "
             "Take it out or describe it generically, then propose again."
+            + (f"\nName found: {found!r}" if found else "")
         )

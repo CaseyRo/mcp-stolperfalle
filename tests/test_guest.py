@@ -7,12 +7,14 @@ from pathlib import Path
 
 import pytest
 from dotenv import dotenv_values
+from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from pydantic import SecretStr
 
 from stolperfalle.auth import BearerTokenVerifier, create_bearer_only_auth
 from stolperfalle.config import Settings, settings
 from stolperfalle.guest import current_guest
+from stolperfalle.server import mcp
 
 KU = {"detail": "why", "action": "do it", "domains": ["docker"], "kind": "pitfall"}
 
@@ -139,6 +141,19 @@ async def test_guest_proposal_with_private_content_is_refused(store, as_guest, b
     with pytest.raises(ToolError, match="Not stored"):
         await store.propose(**{"summary": "x", **KU, **bad})
     assert (await store.status())["total"] == 0
+
+
+async def test_a_refused_name_reaches_the_guest_but_not_the_usage_log(
+    store, as_guest, monkeypatch, capsys
+):
+    monkeypatch.setattr("stolperfalle.store.store", store)
+    as_guest()
+    async with Client(mcp) as client:
+        with pytest.raises(ToolError, match="Name found: 'clientco'"):
+            await client.call_tool("propose", {"summary": "seen at ClientCo", **KU})
+    err = capsys.readouterr().err
+    assert '"error": "Not stored: the KU contains a customer or person name.' in err
+    assert "clientco" not in err.lower()
 
 
 async def test_guest_proposal_is_checked_after_base64_decoding(store, as_guest, monkeypatch):

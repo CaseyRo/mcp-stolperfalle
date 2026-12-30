@@ -683,6 +683,11 @@ class TestSessionStartNudge:
 class TestOnStopReflectViaHook:
     """Phase 4 opt-in: STOLPERFALLE_REFLECT_VIA_HOOK routes reflect through /hook/reflect."""
 
+    @pytest.fixture(autouse=True)
+    def _own_tempdir(self, monkeypatch, tmp_path):
+        """Session markers live in the temp dir; one left by an earlier run would mute the nudge."""
+        monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+
     def _make_substantive_transcript(self, tmp_path):
         """Build a JSONL transcript that meets the threshold + substantive bar."""
         # 20 tool_use entries (meets threshold) + one that counts as substantive
@@ -749,6 +754,28 @@ class TestOnStopReflectViaHook:
         # stderr is not shown to the user on exit 0.
         payload = json.loads(out)
         assert "Run `/stolperfalle:reflect`" in payload["systemMessage"]
+
+    def test_nudge_shows_once_per_session(self, monkeypatch, tmp_path, capsys):
+        """Stop fires after every turn; the marker file keeps the nudge to one per session."""
+        monkeypatch.delenv("STOLPERFALLE_REFLECT_VIA_HOOK", raising=False)
+        transcript = self._make_substantive_transcript(tmp_path)
+        mod = _import("on_stop")
+
+        def stop(sid):
+            monkeypatch.setattr("sys.stdin", _StdinStub(json.dumps(
+                {"session_id": sid, "transcript_path": str(transcript)})))
+            assert mod.run() == 0
+            return capsys.readouterr().out
+
+        assert "Run `/stolperfalle:reflect`" in stop("a")
+        assert stop("a") == ""
+        assert "Run `/stolperfalle:reflect`" in stop("b")
+
+        # The unreachable notice is separate and still gets through.
+        _import("_common").mark_unreachable("a")
+        message = json.loads(stop("a"))["systemMessage"]
+        assert "unreachable" in message
+        assert "Run `/stolperfalle:reflect`" not in message
 
     def test_opt_in_below_threshold_is_silent(self, monkeypatch, tmp_path, capsys):
         monkeypatch.setenv("CLAUDE_SESSION_ID", "test-opt-in-short-" + tmp_path.name)
