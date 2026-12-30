@@ -217,6 +217,30 @@ class TestHookQueryRegression:
         assert body["degraded"] is True
 
     @pytest.mark.asyncio
+    async def test_search_reads_the_tail_and_the_gate_the_whole_error(self, http_settings, monkeypatch):
+        """CLI tools print the error first and their usage text after it, so the gate needs both."""
+        seen = {}
+
+        async def fake_query(*, text, domain, confidence_min, limit):
+            seen["search"] = text
+            return {"results": [{"id": "ku0"}], "count": 1}
+
+        async def fake_gate(text, candidates):
+            seen["gate"] = text
+            return {"results": candidates, "hints": [], "model": "jev-1.13.0"}
+
+        import stolperfalle.relevance as rel_mod
+        import stolperfalle.store as store_mod
+        monkeypatch.setattr(store_mod.store, "query", fake_query)
+        monkeypatch.setattr(rel_mod, "gate", fake_gate)
+
+        from stolperfalle.server import hook_query
+        error = "invalid argument" + "usage " * 500 + "last line"
+        resp = await hook_query(_MockRequest(headers=_auth_headers(), body={"text": error}))
+        assert resp.status_code == 200
+        assert seen == {"search": error[-1000:], "gate": error}
+
+    @pytest.mark.asyncio
     async def test_gate_filters_to_relevant(self, http_settings, monkeypatch):
         async def fake_query(*, text, domain, confidence_min, limit):
             return {"results": [{"id": "ku0"}, {"id": "ku1"}], "count": 2}

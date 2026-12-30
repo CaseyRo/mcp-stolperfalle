@@ -244,7 +244,7 @@ async def hook_query(request):
     from stolperfalle import relevance
     from stolperfalle.store import store
     result = await store.query(
-        text=text, domain=domain, confidence_min=confidence_min,
+        text=text[-relevance.SEARCH_CHARS:], domain=domain, confidence_min=confidence_min,
         limit=max(limit, relevance.SHORTLIST),
     )
     # Relevance gate (hook path only): keep what Jev judges applies; None = degraded, today's results.

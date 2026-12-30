@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 URL = "https://api.typesafe.ai/v1/systemone"
 MODEL = "jev-1.13.0"
 SHORTLIST = 5
+SEARCH_CHARS = 1000  # the search reads only the end of a long error; the gate still judges all of it
 TIMEOUT_S = 0.9  # hook client gives /hook/query 1.5 s in total; search takes ≤0.4 s (measured 2026-09-28)
 # ponytail: untuned (the eval had no labelled truth); re-run the lab eval after a week of live traffic.
 ACT = 0.80
