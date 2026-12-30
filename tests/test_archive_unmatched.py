@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -40,6 +42,7 @@ async def test_only_unmatched_unconfirmed_own_units_go(store, tmp_path, run):
     await store.confirm(confirmed)
     db = store._get_db()  # stays open, so the last writes are still in the -wal file
     db.execute("UPDATE knowledge_units SET owner_org = 'other-org' WHERE id = ?", [guest])
+    db.execute("UPDATE knowledge_units SET status = 'stale' WHERE id = ?", [gone])
     db.commit()
     looks = [(gone, 0.49, n), (matched, 0.1, n), (matched, 0.5, 1), (rare, 0.1, n - 1),
              (confirmed, 0.1, n), (guest, 0.1, n)]
@@ -63,6 +66,13 @@ async def test_only_unmatched_unconfirmed_own_units_go(store, tmp_path, run):
     backup.close()
 
     assert run("--confirm") == (0, "Nothing to archive.\n")
+
+    # The undo in the README gives the unit back the status it had.
+    readme = (Path(__file__).parent.parent / "README.md").read_text()
+    undo = re.search(r"`(UPDATE knowledge_units SET status = [^`]+)`", readme)[1]
+    db.execute("ATTACH ? AS bak", [str(bak)])
+    db.execute(undo)
+    assert db.execute("SELECT status FROM knowledge_units WHERE id = ?", [gone]).fetchone()[0] == "stale"
 
 
 def test_without_a_log_nothing_happens(run, tmp_path):
