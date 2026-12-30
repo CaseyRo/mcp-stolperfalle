@@ -5,8 +5,8 @@ least one non-zero bash exit OR one flag()/confirm() call.
 
 Two modes:
 
-- **Default**: emits a one-line nudge telling the user to invoke
-  `/stolperfalle:reflect` manually. The skill then drives the model
+- **Default**: emits a one-line nudge, once per session, telling the user to
+  invoke `/stolperfalle:reflect` manually. The skill then drives the model
   through the reflect → propose flow.
 - **Opt-in via STOLPERFALLE_REFLECT_VIA_HOOK=true**: skips the nudge,
   derives a local session summary, and POSTs directly to the server's
@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _common import (
     disabled,
     mark_unreachable,
+    nudged_marker,
     session_id,
     unreachable_marker,
 )
@@ -234,6 +235,16 @@ async def _run() -> int:
         trace(_HOOK_NAME, "reflect-via-hook", tool_turns=tool_turns)
         _emit_system_message(notice)
         return 0
+
+    # Stop fires after every turn, not once at the end of the session.
+    try:
+        nudged_marker(sid).touch(exist_ok=False)
+    except FileExistsError:
+        trace(_HOOK_NAME, "already-nudged", tool_turns=tool_turns)
+        _emit_system_message(notice)
+        return 0
+    except OSError:
+        pass  # no marker possible: repeat the nudge rather than lose it
 
     trace(_HOOK_NAME, "nudge", tool_turns=tool_turns)
     _emit_system_message(

@@ -33,6 +33,10 @@ def unreachable_marker(sid: str) -> Path:
     return Path(tempfile.gettempdir()) / f"stolperfalle-unreachable-{sid}"
 
 
+def nudged_marker(sid: str) -> Path:
+    return Path(tempfile.gettempdir()) / f"stolperfalle-nudged-{sid}"
+
+
 def mark_unreachable(sid: str) -> None:
     """Tell the Stop hook the server was unreachable at least once this session."""
     try:
