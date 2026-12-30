@@ -18,6 +18,7 @@ uv run mcp-stolperfalle              # run the server (stdio or HTTP per TRANSPO
 uv run mcp-stolperfalle migrate      # apply pending DB migrations + exit
 uv run mcp-stolperfalle prune-backups [--confirm]   # clean .bak-pre-v<N> files
 uv run mcp-stolperfalle detect-emergent             # run emergent-signal aggregation
+uv run mcp-stolperfalle archive-unmatched [--confirm]   # archive units the relevance gate never matched
 uv run pytest                        # full test suite
 uv run pytest tests/test_store.py::test_name        # single test
 uv run ruff check src tests plugin   # lint

@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import base64
 import binascii
+import contextlib
 import functools
 import logging
+import sqlite3
 import sys
 import time
 from pathlib import Path
@@ -822,6 +824,53 @@ def _cmd_prune_backups(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_archive_unmatched(args: argparse.Namespace) -> int:
+    """Archive the units that the relevance gate judged often and never found to apply."""
+    from stolperfalle import relevance
+    from stolperfalle.store import connect
+
+    db_path = Path(settings.cq_local_db_path)
+    log = db_path.parent / relevance.LOG_FILE
+    if not db_path.exists() or not log.exists():
+        print(f"error: need both {db_path} and {log}", file=sys.stderr)
+        return 2
+
+    ids = relevance.never_matched()
+    conn = connect(str(db_path))
+    try:
+        # A confirmed unit was right at least once. A guest's units are read over MCP, which
+        # the gate does not see, so its log says nothing about them.
+        rows = [r for r in conn.execute(
+            "SELECT id, summary FROM knowledge_units "
+            "WHERE status IN ('draft', 'stale') AND confirmations = 0 AND owner_org != ? "
+            "ORDER BY id",
+            [settings.guest_org.strip()],
+        ) if r["id"] in ids]
+        if not rows:
+            print("Nothing to archive.")
+            return 0
+        if not args.confirm:
+            print(f"Would archive {len(rows)} unit(s) (dry run — pass --confirm to archive):")
+            for r in rows:
+                print(f"  - {r['id']} {' '.join(r['summary'].split())[:100]}")
+            return 0
+
+        # The backup API, not a file copy: recent writes may still sit in the -wal file.
+        bak = db_path.with_name(f"{db_path.name}.bak-pre-archive-{time.strftime('%Y%m%dT%H%M%S')}")
+        with contextlib.closing(sqlite3.connect(bak)) as target:
+            conn.backup(target)
+        with conn:
+            done = conn.executemany(
+                "UPDATE knowledge_units SET status = 'archived' "
+                "WHERE id = ? AND status IN ('draft', 'stale') AND confirmations = 0",
+                [(r["id"],) for r in rows],
+            ).rowcount
+    finally:
+        conn.close()
+    print(f"Archived {done} unit(s). Backup: {bak}")
+    return 0
+
+
 def _cmd_detect_emergent(args: argparse.Namespace) -> int:
     """Run emergent-signal detection manually."""
     if settings.stolperfalle_emergent_disabled or settings.emergent_detect_every_n == 0:
@@ -855,6 +904,12 @@ def main() -> None:
     p_prune.add_argument("--confirm", action="store_true",
                          help="Actually delete (default is dry-run).")
     p_prune.set_defaults(func=_cmd_prune_backups)
+
+    p_archive = sub.add_parser("archive-unmatched",
+                               help="List/archive units that recall judged often and never matched.")
+    p_archive.add_argument("--confirm", action="store_true",
+                           help="Back up the DB and archive (default is dry-run).")
+    p_archive.set_defaults(func=_cmd_archive_unmatched)
 
     p_detect = sub.add_parser("detect-emergent",
                               help="Run emergent-signal aggregation manually.")

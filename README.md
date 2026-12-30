@@ -116,7 +116,11 @@ uv run mcp-stolperfalle migrate           # apply pending migrations + exit
 uv run mcp-stolperfalle prune-backups     # list pre-migration .bak files (dry run)
 uv run mcp-stolperfalle prune-backups --confirm
 uv run mcp-stolperfalle detect-emergent   # run emergent-signal aggregation manually
+uv run mcp-stolperfalle archive-unmatched # list units that recall never matched (dry run)
+uv run mcp-stolperfalle archive-unmatched --confirm
 ```
+
+`archive-unmatched` reads `relevance-gate.jsonl` next to the database. It takes units that the relevance gate judged at least 20 times and never at 0.50 or higher, and skips confirmed units and a guest's units. With `--confirm` it first writes `stolperstein.db.bak-pre-archive-<time>`. To undo, after `ATTACH '<that backup>' AS bak`: `UPDATE knowledge_units SET status = o.status FROM bak.knowledge_units o WHERE o.id = knowledge_units.id AND knowledge_units.status = 'archived' AND knowledge_units.superseded_by IS NULL`. Every unit gets back the status it had; what `flag` archived since stays archived, because that always sets `superseded_by`.
 
 ### Deploying a breaking schema change
 
